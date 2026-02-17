@@ -1,0 +1,143 @@
+//	STARA VERZIJA
+		[HttpGet]
+        [Route("NajveciJBR")]
+        public async Task<ActionResult<int>> GetNajveciJBR()
+        {
+            try
+            {
+                int? najveci = await Context.Bibliotekari.MaxAsync(b => (int?)b.JBR);
+                
+				if(najveci == null)
+					return Ok(1000);
+				
+				return Ok(najveci);
+            }
+            catch (Exception e)
+            {
+                return BadRequest(e.Message);
+            }
+        } 
+		
+//	NOVA VERZIJA
+		[HttpGet]
+        [Route("NajveciJBR")]
+        public async Task<ActionResult<int>> GetNajveciJBR()
+        {
+            try
+            {
+                if (!await Context.Bibliotekari.AnyAsync())
+                    return Ok(1000);
+
+                int? najveci = await Context.Bibliotekari.MaxAsync(b => b.JBR);
+                return Ok(najveci);
+            }
+            catch (Exception e)
+            {
+                return BadRequest(e.Message);
+            }
+        } 
+		
+//	TEST
+		
+	   [Test, Description("Ako nema bibliotekara u bazi, treba da vrati 1000 kao podrazumevani JBR")]
+		public async Task GetNajveciJBR_EmptyDatabase_Returns1000()
+		{
+			_context.Bibliotekari.RemoveRange(_context.Bibliotekari);
+			await _context.SaveChangesAsync();
+
+			var result = await _controller.GetNajveciJBR();
+
+			var ok = result.Result as OkObjectResult;
+			Assert.That((int)ok!.Value!, Is.EqualTo(1000));
+		}
+			
+========================================================
+			
+// 	STARA VERZIJA
+
+		[HttpDelete("IzbrisiPrimerak/{inventarskiBroj}")]
+		public async Task<ActionResult> IzbrisiPrimerak(string inventarskiBroj)
+		{
+			if (string.IsNullOrWhiteSpace(inventarskiBroj))
+				return BadRequest("Inventarski broj nije ispravan!");
+
+			try
+			{
+				var primerak = await Context.Primerci
+					.FirstOrDefaultAsync(p => p.InventarskiBroj == inventarskiBroj);
+
+				if (primerak == null)
+					return NotFound("Primerak sa datim inventarskim brojem ne postoji!");
+
+				bool imaNevracena = await Context.Iznajmljivanja
+				    .AnyAsync(i =>
+				        i.Primerak != null &&
+			            i.Primerak.ID == primerak.ID &&
+				        i.DatumVracanja == null);
+
+				if (imaNevracena)
+					return BadRequest("Primerak ne može biti obrisan jer ima aktivna (nevraćena) iznajmljivanja!");
+
+				Context.Primerci.Remove(primerak);
+				await Context.SaveChangesAsync();
+
+				return Ok($"Primerak sa inventarskim brojem '{inventarskiBroj}' je uspešno obrisan.");
+			}
+			catch (Exception e)
+			{
+				return BadRequest($"Greška prilikom brisanja primerka: {e.Message}");
+			}
+		}
+
+// 	NOVA VERZIJA
+
+		[HttpDelete("IzbrisiPrimerak/{inventarskiBroj}")]
+        public async Task<ActionResult> IzbrisiPrimerak(string inventarskiBroj)
+        {
+            if (string.IsNullOrWhiteSpace(inventarskiBroj))
+                return BadRequest("Inventarski broj nije ispravan!");
+
+            try
+            {
+                var primerak = await Context.Primerci
+                    .FirstOrDefaultAsync(p => p.InventarskiBroj == inventarskiBroj);
+
+                if (primerak == null)
+                    return NotFound("Primerak sa datim inventarskim brojem ne postoji!");
+
+                bool imaNevracena = primerak.Status.Equals((int)StatusPrimerka.Iznajmljeno);
+
+                if (imaNevracena)
+                    return BadRequest("Primerak ne može biti obrisan jer ima aktivna (nevraćena) iznajmljivanja!");
+
+                Context.Primerci.Remove(primerak);
+                await Context.SaveChangesAsync();
+
+                return Ok($"Primerak sa inventarskim brojem '{inventarskiBroj}' je uspešno obrisan.");
+            }
+            catch (Exception e)
+            {
+                return BadRequest($"Greška prilikom brisanja primerka: {e.Message}");
+            }
+        }
+		
+// 	TEST 
+
+		[Test(Description = "IzbrisiPrimerak vraća BadRequest kada primerak ima aktivno (nevraćeno) iznajmljivanje")]
+        public async Task IzbrisiPrimerak_ImaAktivnoIznajmljivanje_ReturnsBadRequest()
+        {
+            var result = await _controller.IzbrisiPrimerak("1003");
+
+            Assert.That(result, Is.TypeOf<BadRequestObjectResult>());
+
+            var bad = result as BadRequestObjectResult;
+            Assert.That(bad!.Value!.ToString(),
+                Is.EqualTo("Primerak ne može biti obrisan jer ima aktivna (nevraćena) iznajmljivanja!"));
+
+            var postoji = _context.Primerci.Any(p => p.InventarskiBroj == "1003");
+            Assert.That(postoji, Is.True);
+        }
+
+
+			
+			
